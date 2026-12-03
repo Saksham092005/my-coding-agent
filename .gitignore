@@ -1,0 +1,25 @@
+# Local project notes
+/coding_agent_project_summary.pdf
+/PLAN.md
+/PROGRESS.md
+
+# Local Python environment and generated files
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+/.coverage
+/.coverage.*
+/htmlcov/
+
+# Machine-specific files and credentials
+.DS_Store
+.env
+.env.*
+!.env.example
