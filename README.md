@@ -1,6 +1,6 @@
 # My Coding Agent
 
-A Python terminal agent that uses local Ollama to inspect a workspace and propose file edits. Each invocation runs one task and can list directories, search and read text files, inspect Git changes, and edit existing files with approval. Named sessions let you carry a conversation across invocations.
+A Python terminal agent that uses local Ollama to inspect a workspace and propose file edits. It can list directories, search and read text files, inspect Git changes, and edit existing files with approval. Use the interactive chat for follow-up requests or pass `--prompt` for one task.
 
 ## Run locally
 
@@ -18,7 +18,29 @@ For a `myagent` command, install the project into the virtual environment with `
 myagent . --model qwen3:4b --prompt 'Read settings.py and change DEBUG = True to DEBUG = False.'
 ```
 
-Omit `--prompt` to enter one task interactively. In an interactive terminal, the agent shows a diff and waits for `y` or `yes` before editing. Other responses and noninteractive input decline the edit. Use `--help` for the limits and model options. The default budget is 12 model responses, 24 tool calls, and 180 seconds per task. The time budget is checked between actions and sets the Ollama request timeout. A pending approval can wait for input. Press Ctrl-C to cancel.
+In an interactive terminal, the agent shows a diff and waits for `y` or `yes` before editing. Other responses and noninteractive input decline the edit. Use `--help` for limits and model options. The default budget is 12 model responses, 24 tool calls, and 180 seconds per task. The time budget is checked between actions and sets the Ollama request timeout. A pending approval can wait for input.
+
+## Interactive chat
+
+Start Ollama and launch the CLI without `--prompt` from a terminal.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m myagent.cli
+```
+
+Replies stream as they arrive. Tool requests are handled after Ollama finishes sending the response. Press Ctrl-C while a request is running to cancel it and return to the prompt. Edits already approved and applied remain on disk. Add `--stream` to enable streaming with `--prompt`.
+
+The default `qwen3:4b` model runs with thinking disabled to reduce latency for everyday edits. Use `--think` to enable it for harder tasks. For a long task, `--timeout` sets the time limit across all model and tool calls.
+
+| Command | Action |
+| --- | --- |
+| `/help` | List chat commands |
+| `/models` | List models available in the local Ollama installation |
+| `/model` | Show the current model |
+| `/model NAME` | Select an installed model and keep the conversation |
+| `/exit` | Leave the terminal chat |
+
+For a live check, start a chat, ask the model to remember a short alias, then ask for it at the next prompt. Try `/models` and switch to an installed tool-capable model with `/model NAME`. Start a longer response and press Ctrl-C to verify that the next prompt still accepts a request.
 
 The workspace file tools accept relative paths and exclude `.git`, symbolic links, and multiply linked files. They operate on UTF-8 text files up to 64 KiB. Code search reports path, line number, and excerpt for case-sensitive literal matches. It skips `.git`, `.venv`, `node_modules`, and `__pycache__` during recursive traversal and reports when results are truncated.
 
@@ -33,7 +55,7 @@ PYTHONPATH=src .venv/bin/python -m myagent.cli . --session demo -p 'Remember the
 PYTHONPATH=src .venv/bin/python -m myagent.cli . --session demo -p 'What alias did I give this project?'
 ```
 
-Each completed task is saved locally in a SQLite database under `~/.local/state/myagent/`, or `$XDG_STATE_HOME/myagent/` when set. A saved conversation can contain prompts, file excerpts, command output, tool calls and results, and final answers. Omit `--session` for a fresh task without saving history. Session history is separate from undo, which still applies only to edits from the current invocation.
+Each completed task in a named session is saved locally in a SQLite database under `~/.local/state/myagent/`, or `$XDG_STATE_HOME/myagent/` when set. A saved conversation can contain prompts, file excerpts, command output, tool calls and results, and final answers. Without `--session`, the interactive CLI keeps up to 32 completed turns in memory until you exit. Undo applies to edits made since the current CLI run started.
 
 Place an `AGENTS.md` file at the workspace root to give the agent project conventions, such as test commands or style rules. The CLI reads it on each run. File and command approvals still apply.
 
@@ -62,7 +84,7 @@ The tool previews the executable and arguments and asks for approval. It repeats
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-The tests exercise the agent and workspace directly and drive the CLI with simulated Ollama HTTP responses. For a live edit smoke test, run the following in an interactive terminal and approve the diff.
+The tests exercise the agent and workspace directly and drive both CLI modes with simulated Ollama HTTP responses. For a live edit smoke test, run the following in an interactive terminal and approve the diff.
 
 ```bash
 fixture=$(mktemp -d)

@@ -160,6 +160,6 @@ def workspace_tools(workspace: Workspace) -> ToolRegistry:
     tools.register(Tool("edit_file", "Replace one exact span in a workspace file with user approval.",
                         {"path": "Relative file path.", "old_text": "Unique exact text to replace.",
                          "new_text": "Replacement text."}, workspace.edit_file))
-    tools.register(Tool("undo_edit", "Undo the last edit to a file from this task with approval.",
+    tools.register(Tool("undo_edit", "Undo the last edit to a file made during this CLI run, with approval.",
                         {"path": "Relative file path."}, workspace.undo_edit))
     return tools

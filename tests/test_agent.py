@@ -11,7 +11,7 @@ class FakeProvider:
         self.replies = iter(replies)
         self.requests = []
 
-    def chat(self, messages, tools, *, timeout):
+    def chat(self, messages, tools, *, timeout, on_text=None):
         self.requests.append((messages, tools, timeout))
         return next(self.replies)
 
