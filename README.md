@@ -1,6 +1,6 @@
 # My Coding Agent
 
-A Python terminal agent that uses local Ollama to inspect a workspace and propose file edits. Each invocation runs one task and can list directories, search and read text files, inspect Git changes, and edit existing files with approval.
+A Python terminal agent that uses local Ollama to inspect a workspace and propose file edits. Each invocation runs one task and can list directories, search and read text files, inspect Git changes, and edit existing files with approval. Named sessions let you carry a conversation across invocations.
 
 ## Run locally
 
@@ -23,6 +23,31 @@ Omit `--prompt` to enter one task interactively. In an interactive terminal, the
 The workspace file tools accept relative paths and exclude `.git`, symbolic links, and multiply linked files. They operate on UTF-8 text files up to 64 KiB. Code search reports path, line number, and excerpt for case-sensitive literal matches. It skips `.git`, `.venv`, `node_modules`, and `__pycache__` during recursive traversal and reports when results are truncated.
 
 Ask for Git status or a staged or unstaged diff when the selected workspace is a repository root with a `.git` directory. These tools use read-only Git commands and require a repository configuration without external filters. Undo applies only to edits made during the current task, asks for approval again, and checks that the file still matches the result of the agent's edit.
+
+## Sessions and project instructions
+
+Use the same session name and workspace to continue a conversation across separate runs.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m myagent.cli . --session demo -p 'Remember the project alias Pinecone.'
+PYTHONPATH=src .venv/bin/python -m myagent.cli . --session demo -p 'What alias did I give this project?'
+```
+
+Each completed task is saved locally in a SQLite database under `~/.local/state/myagent/`, or `$XDG_STATE_HOME/myagent/` when set. A saved conversation can contain prompts, file excerpts, command output, tool calls and results, and final answers. Omit `--session` for a fresh task without saving history. Session history is separate from undo, which still applies only to edits from the current invocation.
+
+Place an `AGENTS.md` file at the workspace root to give the agent project conventions, such as test commands or style rules. The CLI reads it on each run. File and command approvals still apply.
+
+The CLI uses a 12,000-byte estimate for the input context by default. It keeps the current prompt and project instructions, retains recent messages in order, and shortens oversized tool output while keeping call and result pairs together. Older saved turns can be reduced to their prompt and final answer for the current model request. The SQLite history retains the original completed turns. Adjust the estimate with `--context-bytes` for a different model context size.
+
+## Sandboxed commands on macOS
+
+Check isolation before using the command tool. This check runs without Ollama.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m myagent.cli . --check-sandbox
+```
+
+The tool previews the executable and arguments and asks for approval. It repeats the isolation check before execution and stops if verification fails. Commands can read the workspace and write to a private temporary directory. Workspace writes, network access, and child processes are blocked. Output is capped at 16,000 bytes and execution at 20 seconds. Commands that require write access in the project or launch subprocesses will fail. For a first test, ask the agent to use `run_command` to run `/bin/echo sandbox-command-ok`.
 
 ## How it works
 

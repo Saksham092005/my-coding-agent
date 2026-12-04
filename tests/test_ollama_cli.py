@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -10,6 +11,7 @@ from urllib.error import URLError
 from myagent.cli import main
 from myagent.providers.base import ProviderError
 from myagent.providers.ollama import OllamaProvider
+from myagent.tools.terminal import CommandSandbox
 
 
 def response(content="", *, calls=None, thinking="", done_reason="stop"):
@@ -43,8 +45,10 @@ class OllamaCLITests(unittest.TestCase):
         first, second, third = [json.loads(call.args[0].data) for call in http.call_args_list]
         self.assertEqual(first["model"], "local-model")
         self.assertFalse(first["stream"])
-        self.assertEqual([tool["function"]["name"] for tool in first["tools"]],
-                         ["list_directory", "read_file", "edit_file", "undo_edit", "search_code"])
+        expected = ["list_directory", "read_file", "edit_file", "undo_edit", "search_code"]
+        if CommandSandbox.available():
+            expected.append("run_command")
+        self.assertEqual([tool["function"]["name"] for tool in first["tools"]], expected)
         self.assertEqual(http.call_args_list[0].args[0].full_url, "http://127.0.0.1:11434/api/chat")
         self.assertEqual(second["messages"][-2]["thinking"], "Inspect first")
         self.assertEqual(second["messages"][-1], {"role": "tool", "tool_name": "read_file",
@@ -74,3 +78,23 @@ class OllamaCLITests(unittest.TestCase):
               redirect_stderr(io.StringIO()) as errors):
             self.assertEqual(main([str(self.root), "-p", "Read settings"]), 1)
         self.assertIn("Could not complete the Ollama request", errors.getvalue())
+
+    def test_named_session_resumes_with_updated_project_instructions(self):
+        instructions = self.root / "AGENTS.md"
+        instructions.write_text("Use the original conventions.")
+        replies = [response("First answer"), response("Second answer"), response("Standalone")]
+        state = self.enterContext(tempfile.TemporaryDirectory())
+        with (patch.dict(os.environ, {"XDG_STATE_HOME": state}),
+              patch("myagent.providers.ollama.request.urlopen", side_effect=replies) as http,
+              redirect_stdout(io.StringIO())):
+            self.assertEqual(main([str(self.root), "--session", "demo", "-p", "First task"]), 0)
+            instructions.write_text("Use the updated conventions.")
+            self.assertEqual(main([str(self.root), "--session", "demo", "-p", "Continue"]), 0)
+            self.assertEqual(main([str(self.root), "-p", "Start fresh"]), 0)
+
+        first, resumed, standalone = [json.loads(call.args[0].data)["messages"] for call in http.call_args_list]
+        self.assertIn("original conventions", first[0]["content"])
+        self.assertIn("updated conventions", resumed[0]["content"])
+        self.assertEqual([message["role"] for message in resumed], ["system", "user", "assistant", "user"])
+        self.assertEqual([message["content"] for message in resumed[1:]], ["First task", "First answer", "Continue"])
+        self.assertEqual([message["role"] for message in standalone], ["system", "user"])
